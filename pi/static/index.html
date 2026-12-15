@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1117">
+<title>LoL Arm — управление</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%BE%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #151b23;
+    --panel2: #1b2430;
+    --line: #26303c;
+    --line2: #34404d;
+    --text: #e6edf3;
+    --muted: #8b98a5;
+    --accent: #2dd4bf;
+    --accent2: #38bdf8;
+    --danger: #f85149;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(1100px 550px at 15% -10%, #12312f55, transparent 60%),
+      radial-gradient(900px 500px at 110% 10%, #0c2a3a55, transparent 60%),
+      var(--bg);
+    min-height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(13, 17, 23, .82);
+    backdrop-filter: blur(12px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 11px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #04120f; font-weight: 900; font-size: 17px;
+    box-shadow: 0 6px 22px #2dd4bf33;
+  }
+  h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .3px; }
+  .badge {
+    font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: .08em; padding: 5px 8px; border-radius: 999px;
+    border: 1px solid var(--line2); color: var(--muted);
+  }
+  .badge.on { color: var(--accent2); border-color: #38bdf855; background: #38bdf812; }
+  .badge.link { color: var(--accent); border-color: #2dd4bf44; background: #2dd4bf10; text-decoration: none; }
+  .badge.link:hover { background: #2dd4bf22; }
+  .head-right { display: flex; align-items: center; gap: 14px; }
+  .conn { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .conn i {
+    width: 9px; height: 9px; border-radius: 50%; background: var(--danger);
+    box-shadow: 0 0 9px #f8514988; transition: .2s;
+  }
+  .conn.ok i { background: var(--accent); box-shadow: 0 0 9px #2dd4bf88; }
+  .conn.sim i { background: var(--accent2); box-shadow: 0 0 9px #38bdf888; }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 18px;
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 20px 24px 42px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    main { grid-template-columns: 1fr; padding: 16px 14px 32px; }
+    header { padding: 12px 14px; }
+    .conn span { display: none; }
+  }
+
+  .panel {
+    background: linear-gradient(180deg, #161d26, var(--panel));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: 0 18px 40px -30px #000;
+  }
+  .panel + .panel { margin-top: 16px; }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 14px;
+  }
+  .panel-head h2 {
+    margin: 0; font-size: 13px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .12em; color: var(--muted);
+  }
+
+  .joints { display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 13px; }
+  .joint {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 11px 14px 9px;
+  }
+  .jhead { display: flex; justify-content: space-between; align-items: baseline; }
+  .jname { font-size: 14px; font-weight: 600; }
+  .jval { font: 600 15px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+  .range-wrap { position: relative; }
+  .jfoot {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted);
+    margin-top: -2px;
+  }
+  .fact { color: #b6c2cf; opacity: .85; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 36px; margin: 0; background: transparent; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 8px; border-radius: 99px;
+    background: linear-gradient(90deg, #24313f, #1a222c);
+    border: 1px solid #2c3845;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 20px; height: 20px; margin-top: -7px; border-radius: 50%;
+    background: var(--accent);
+    border: 3px solid #0d1117;
+    box-shadow: 0 0 0 1px var(--accent), 0 4px 14px #000a;
+    transition: transform .1s;
+  }
+  input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
+  input[type=range]::-moz-range-track {
+    height: 8px; border-radius: 99px;
+    background: #1a222c; border: 1px solid #2c3845;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); border: 3px solid #0d1117;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .ghost {
+    position: absolute; top: 50%; width: 2px; height: 22px;
+    margin-left: -1px; transform: translateY(-50%);
+    border-radius: 3px; background: #ffb454; pointer-events: none; z-index: 2;
+    transition: left .18s linear;
+    box-shadow: 0 0 8px #ffb45488;
+  }
+
+  .speed { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .speed input { width: 110px; }
+  .speed b { color: var(--text); font-weight: 600; }
+
+  .side { min-width: 0; }
+  .poses { display: flex; flex-direction: column; gap: 8px; }
+  .pose {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; font: 600 13.5px inherit; text-align: left; cursor: pointer;
+    transition: border-color .15s, transform .1s;
+  }
+  .pose:hover { border-color: #3b5e5a; }
+  .pose:active { transform: scale(.99); }
+  .pose .go { color: var(--muted); font-size: 15px; }
+  .pose:hover .go { color: var(--accent); }
+  .pose-del {
+    color: var(--muted); font-size: 16px; line-height: 1;
+    padding: 2px 5px; border-radius: 6px;
+  }
+  .pose-del:hover { color: var(--danger); background: #f8514918; }
+  .save-row { display: flex; gap: 8px; margin-top: 12px; }
+  .save-row input[type=text] {
+    flex: 1; min-width: 0;
+    background: #10161d; border: 1px solid var(--line); border-radius: 10px;
+    color: var(--text); padding: 9px 11px; font: 13px inherit;
+    outline: none;
+  }
+  .save-row input[type=text]:focus { border-color: #2dd4bf66; }
+
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn {
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 14px; font: 600 13px inherit; cursor: pointer;
+    transition: .15s;
+  }
+  .btn:hover { background: #202b38; border-color: var(--line2); }
+  .btn.danger {
+    background: #f8514918; border-color: #f8514955; color: #ff7b72;
+    padding: 9px 18px; border-radius: 999px;
+  }
+  .btn.danger:hover { background: #f851492e; }
+
+  .log {
+    font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--muted); max-height: 132px; overflow: auto;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .log div { white-space: pre-wrap; word-break: break-word; }
+  .log div:first-child { color: #c7d2dc; }
+
+  .hint { margin: 14px 2px 0; font-size: 11.5px; color: #68737f; line-height: 1.55; }
+  .hint kbd {
+    font: 11px ui-monospace, monospace; border: 1px solid var(--line2);
+    border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">L</div>
+    <h1>LoL&nbsp;Arm</h1>
+    <span id="mode" class="badge">—</span>
+    <a class="badge link" href="/robot" target="_blank" title="Сайт со сборкой и 3D-моделью">3D-сборка ↗</a>
+  </div>
+  <div class="head-right">
+    <div id="conn" class="conn"><i></i><span id="connText">нет связи</span></div>
+    <button id="stop" class="btn danger" title="Пробел">СТОП</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Суставы</h2>
+      <div class="speed">
+        <label for="speed">Скорость <b id="speedVal">110</b> °/с</label>
+        <input id="speed" type="range" min="30" max="180" step="5" value="110">
+      </div>
+    </div>
+    <div id="joints" class="joints"></div>
+    <p class="hint">
+      Жёлтая риска на дорожке — фактический угол с сервоприводов, значение под ползунком — текущая цель.
+      <kbd>Пробел</kbd> — аварийный стоп.
+    </p>
+  </section>
+
+  <aside class="side">
+    <section class="panel">
+      <div class="panel-head"><h2>Позы</h2></div>
+      <div id="poses" class="poses"></div>
+      <div class="save-row">
+        <input id="poseName" type="text" placeholder="Название позы" maxlength="32">
+        <button id="savePose" class="btn">Сохранить</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Действия</h2></div>
+      <div class="actions">
+        <button id="home" class="btn">Домой</button>
+        <button id="relax" class="btn">Расслабить</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Журнал</h2></div>
+      <div id="log" class="log"></div>
+    </section>
+  </aside>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (selector) => document.querySelector(selector);
+  const MAX_LOG = 8;
+
+  let JOINTS = [];
+  let HOME = [];
+  let speed = 110;
+  let ws = null;
+  let wsUp = false;
+  let linkUp = false;
+  let mode = '';
+  let retry = 0;
+
+  const lastState = { angles: [] };
+  const pending = new Map();
+
+  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+  function log(text) {
+    const box = $('#log');
+    const row = document.createElement('div');
+    const time = new Date().toLocaleTimeString('ru-RU', { hour12: false });
+    row.textContent = time + '  ' + text;
+    box.prepend(row);
+    while (box.children.length > MAX_LOG) box.lastChild.remove();
+  }
+
+  function send(message) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(message));
+    return true;
+  }
+
+  function setStatus() {
+    const el = $('#conn');
+    const label = $('#connText');
+    el.classList.remove('ok', 'sim');
+    if (!wsUp) {
+      label.textContent = 'нет связи с Pi';
+    } else if (mode === 'sim') {
+      el.classList.add('sim');
+      label.textContent = 'симуляция';
+    } else if (linkUp) {
+      el.classList.add('ok');
+      label.textContent = 'ESP подключён';
+    } else {
+      label.textContent = 'ESP не отвечает';
+    }
+    const badge = $('#mode');
+    badge.textContent = mode === 'sim' ? 'SIM' : (mode === 'serial' ? 'ESP32' : '—');
+    badge.classList.toggle('on', mode === 'sim');
+  }
+
+  // ------------------------------------------------------------------ суставы
+  function renderJoints() {
+    const root = $('#joints');
+    root.innerHTML = '';
+    JOINTS.forEach((joint) => {
+      const card = document.createElement('div');
+      card.className = 'joint';
+      card.innerHTML = `
+        <div class="jhead">
+          <span class="jname">${joint.name}</span>
+          <span class="jval" id="v${joint.id}">—</span>
+        </div>
+        <div class="range-wrap">
+          <input id="s${joint.id}" type="range" min="${joint.min}" max="${joint.max}" step="1" value="${joint.home}" aria-label="${joint.name}">
+          <div class="ghost" id="g${joint.id}" title="Фактический угол"></div>
+        </div>
+        <div class="jfoot">
+          <span>${joint.min}°</span>
+          <span class="fact" id="f${joint.id}">—</span>
+          <span>${joint.max}°</span>
+        </div>`;
+      root.appendChild(card);
+      $('#v' + joint.id).textContent = joint.home + '°';
+
+      const slider = card.querySelector('input');
+      slider.addEventListener('input', () => {
+        $('#v' + joint.id).textContent = slider.value + '°';
+        pending.set(joint.id, Number(slider.value));
+      });
+      slider.addEventListener('change', () => {
+        pending.set(joint.id, Number(slider.value));
+      });
+    });
+  }
+
+  function flushMoves() {
+    if (!pending.size) return;
+    for (const [channel, angle] of pending) {
+      send({ t: 'move', ch: channel, a: angle, ms: 140 });
+    }
+    pending.clear();
+  }
+
+  function updateState(message) {
+    const angles = message.angles || [];
+    lastState.angles = angles;
+    angles.forEach((angle, i) => {
+      const joint = JOINTS[i];
+      if (!joint) return;
+      const ghost = document.getElementById('g' + i);
+      const fact = document.getElementById('f' + i);
+      const percent = clamp((angle - joint.min) / (joint.max - joint.min) * 100, 0, 100);
+      if (ghost) ghost.style.left = `calc(9px + (100% - 18px) * ${percent / 100})`;
+      if (fact) fact.textContent = Math.round(angle) + '°';
+    });
+  }
+
+  function calcDuration(targets) {
+    const current = lastState.angles.length === targets.length ? lastState.angles : targets;
+    let delta = 0;
+    targets.forEach((angle, i) => {
+      delta = Math.max(delta, Math.abs(angle - current[i]));
+    });
+    return Math.round(clamp(delta / Math.max(speed, 1) * 1000, 150, 8000));
+  }
+
+  function applyAngles(angles) {
+    if (!Array.isArray(angles) || angles.length !== JOINTS.length) return;
+    pending.clear();
+    const targets = angles.map((angle, i) => clamp(Number(angle), JOINTS[i].min, JOINTS[i].max));
+    targets.forEach((angle, i) => {
+      const slider = document.getElementById('s' + i);
+      if (!slider) return;
+      slider.value = String(Math.round(angle));
+      $('#v' + i).textContent = Math.round(angle) + '°';
+    });
+    send({ t: 'pose', a: targets, ms: calcDuration(targets) });
+  }
+
+  // -------------------------------------------------------------------- позы
+  async function loadPoses() {
+    let poses = {};
+    try {
+      poses = await fetch('/api/poses').then((response) => response.json());
+    } catch (error) {
+      log('Не удалось загрузить позы');
+      return;
+    }
+    const root = $('#poses');
+    root.innerHTML = '';
+    const names = Object.keys(poses);
+    if (!names.length) {
+      const empty = document.createElement('div');
+      empty.className = 'hint';
+      empty.textContent = 'Поз пока нет — выставь руку и сохрани.';
+      root.appendChild(empty);
+      return;
+    }
+    names.forEach((name) => {
+      const button = document.createElement('button');
+      button.className = 'pose';
+      button.type = 'button';
+      button.innerHTML = `<span>${name}</span><span class="go">→</span>`;
+      button.addEventListener('click', () => applyAngles(poses[name]));
+
+      const remove = document.createElement('span');
+      remove.className = 'pose-del';
+      remove.textContent = '×';
+      remove.title = 'Удалить позу';
+      remove.addEventListener('click', (event) => {
+        event.stopPropagation();
+        deletePose(name);
+      });
+      button.appendChild(remove);
+      root.appendChild(button);
+    });
+  }
+
+  async function savePose() {
+    const input = $('#poseName');
+    const name = input.value.trim();
+    if (!name) return;
+    const angles = JOINTS.map((joint, i) => {
+      const slider = document.getElementById('s' + i);
+      return slider ? Number(slider.value) : joint.home;
+    });
+    try {
+      const response = await fetch('/api/poses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, angles }),
+      });
+      const data = await response.json();
+      if (!data.ok) {
+        log('Не сохранилось: ' + (data.error || 'ошибка'));
+        return;
+      }
+      input.value = '';
+      await loadPoses();
+    } catch (error) {
+      log('Ошибка сохранения позы');
+    }
+  }
+
+  async function deletePose(name) {
+    if (!confirm(`Удалить позу «${name}»?`)) return;
+    try {
+      await fetch('/api/poses/' + encodeURIComponent(name), { method: 'DELETE' });
+      await loadPoses();
+    } catch (error) {
+      log('Ошибка удаления позы');
+    }
+  }
+
+  // -------------------------------------------------------------------- связь
+  function connect() {
+    const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${protocol}://${location.host}/ws`);
+
+    ws.addEventListener('open', () => {
+      wsUp = true;
+      retry = 0;
+      setStatus();
+      log('связь с Raspberry Pi установлена');
+    });
+
+    ws.addEventListener('close', () => {
+      wsUp = false;
+      linkUp = false;
+      setStatus();
+      retry += 1;
+      const delay = Math.min(8000, 1000 * Math.pow(1.6, retry));
+      setTimeout(connect, delay);
+    });
+
+    ws.addEventListener('error', () => {});
+
+    ws.addEventListener('message', (event) => {
+      let message;
+      try {
+        message = JSON.parse(event.data);
+      } catch (error) {
+        return;
+      }
+      if (message.type === 'state') {
+        updateState(message);
+      } else if (message.type === 'status') {
+        linkUp = Boolean(message.connected);
+        mode = message.mode || mode;
+        setStatus();
+      } else if (message.type === 'log') {
+        log(message.text || '');
+      }
+    });
+  }
+
+  // --------------------------------------------------------------------- UI
+  function bindUi() {
+    $('#speed').addEventListener('input', (event) => {
+      speed = Number(event.target.value);
+      $('#speedVal').textContent = speed;
+    });
+
+    $('#stop').addEventListener('click', () => {
+      pending.clear();
+      send({ t: 'stop' });
+      log('СТОП');
+    });
+
+    $('#home').addEventListener('click', () => applyAngles(HOME));
+    $('#relax').addEventListener('click', () => {
+      pending.clear();
+      send({ t: 'relax', all: true });
+      log('сервы расслаблены');
+    });
+
+    $('#savePose').addEventListener('click', savePose);
+    $('#poseName').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') savePose();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.code !== 'Space') return;
+      const tag = (event.target.tagName || '').toLowerCase();
+      if (['input', 'textarea', 'button', 'select'].includes(tag)) return;
+      event.preventDefault();
+      pending.clear();
+      send({ t: 'stop' });
+      log('СТОП');
+    });
+  }
+
+  async function boot() {
+    try {
+      const config = await fetch('/api/config').then((response) => response.json());
+      JOINTS = config.joints;
+      HOME = config.home;
+      speed = config.speed;
+      $('#speed').value = speed;
+      $('#speedVal').textContent = speed;
+      renderJoints();
+    } catch (error) {
+      log('Не удалось загрузить конфигурацию');
+    }
+    bindUi();
+    await loadPoses();
+    setStatus();
+    connect();
+    setInterval(flushMoves, 60);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoL Robot — робот-манипулятор на колёсах</title>
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A4%96%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b23; --panel2: #1b2430; --line: #26303c;
+    --line2: #34404d; --text: #e6edf3; --muted: #8b98a5;
+    --accent: #2dd4bf; --accent2: #38bdf8; --warn: #f5b76b; --danger: #f85149;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(1100px 550px at 15% -10%, #12312f55, transparent 60%),
+      radial-gradient(900px 500px at 110% 10%, #0c2a3a55, transparent 60%),
+      var(--bg);
+  }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 560px; gap: 0; max-width: 1600px; margin: 0 auto; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+
+  /* ---------- 3D-панель ---------- */
+  .viewer { position: sticky; top: 0; height: 100vh; min-height: 420px; }
+  @media (max-width: 1100px) { .viewer { position: relative; height: 60vh; } }
+  #scene { width: 100%; height: 100%; display: block; background: radial-gradient(1000px 600px at 50% 20%, #17202c, #0b0f15); }
+  .viewer-ui { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; flex-wrap: wrap; gap: 8px; z-index: 5; pointer-events: none; }
+  .viewer-ui > * { pointer-events: auto; }
+  .chip {
+    background: rgba(21, 27, 35, .85); border: 1px solid var(--line2); color: var(--text);
+    border-radius: 999px; padding: 6px 12px; font: 600 12px inherit; cursor: pointer; backdrop-filter: blur(6px);
+    transition: .15s;
+  }
+  .chip:hover { border-color: var(--accent); }
+  .chip.on { background: #2dd4bf22; border-color: var(--accent); color: var(--accent); }
+  .hint {
+    position: absolute; bottom: 14px; left: 14px; z-index: 5;
+    color: #7d8996; font-size: 11.5px; background: rgba(13, 17, 23, .7);
+    padding: 6px 10px; border-radius: 8px; pointer-events: none;
+  }
+  .label3d {
+    position: absolute; transform: translate(-50%, -130%);
+    background: rgba(13, 17, 23, .9); border: 1px solid var(--line2); color: var(--text);
+    font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 6px;
+    white-space: nowrap; pointer-events: none; z-index: 4;
+    box-shadow: 0 4px 14px #0008;
+  }
+  .label3d::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -4px; border: 4px solid transparent; border-top-color: var(--line2); }
+
+  /* ---------- контент ---------- */
+  .content { padding: 28px 32px 80px; min-width: 0; }
+  @media (max-width: 1100px) { .content { padding: 20px 16px 60px; } }
+  .hero h1 { font-size: 30px; margin: 4px 0 10px; letter-spacing: .2px; }
+  .hero p { color: var(--muted); line-height: 1.6; margin: 0 0 18px; max-width: 52ch; }
+  .hero .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge { font: 700 11px ui-monospace, monospace; padding: 5px 9px; border-radius: 999px; border: 1px solid var(--line2); color: var(--muted); }
+  .badge.teal { color: var(--accent); border-color: #2dd4bf44; background: #2dd4bf10; }
+
+  section { margin-top: 40px; }
+  .sec-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
+  .sec-title .num { color: var(--accent); font: 700 13px ui-monospace, monospace; }
+  .sec-title h2 { font-size: 20px; margin: 0; }
+  .panel { background: linear-gradient(180deg, #161d26, var(--panel)); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .panel p { margin: 0 0 12px; line-height: 1.65; color: #c3cdd7; }
+  .panel p:last-child { margin-bottom: 0; }
+
+  /* легенда */
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; }
+  .legend .item {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 7px 11px; font-size: 12.5px; cursor: pointer; transition: .15s; color: #d7dee6;
+  }
+  .legend .item:hover { border-color: var(--accent); }
+  .legend .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+
+  /* шаги */
+  .step { border: 1px solid var(--line); border-radius: 13px; margin-bottom: 10px; overflow: hidden; background: var(--panel); }
+  .step-head {
+    display: flex; align-items: center; gap: 12px; padding: 13px 16px; cursor: pointer;
+    background: var(--panel2); transition: .15s;
+  }
+  .step-head:hover { background: #202b38; }
+  .step-head .n {
+    width: 28px; height: 28px; flex: none; border-radius: 9px; display: grid; place-items: center;
+    background: #2dd4bf18; color: var(--accent); font: 700 13px ui-monospace, monospace;
+  }
+  .step-head h3 { margin: 0; font-size: 15px; flex: 1; }
+  .step-head .go { color: var(--muted); font-size: 13px; transition: .2s; }
+  .step.active .go { transform: rotate(90deg); color: var(--accent); }
+  .step-body { display: none; padding: 14px 16px 16px; border-top: 1px solid var(--line); }
+  .step.active .step-body { display: block; }
+  .step-body p { margin: 0 0 10px; color: #c3cdd7; line-height: 1.6; }
+  .parts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .part {
+    font: 600 11px ui-monospace, monospace; padding: 4px 9px; border-radius: 7px;
+    border: 1px solid var(--line2); color: #aeb9c5;
+  }
+  .hl-btn {
+    background: #2dd4bf14; border: 1px solid #2dd4bf44; color: var(--accent);
+    border-radius: 9px; padding: 7px 13px; font: 600 12px inherit; cursor: pointer; transition: .15s;
+  }
+  .hl-btn:hover { background: #2dd4bf24; }
+
+  /* блок-схемы */
+  .flow { display: flex; flex-direction: column; gap: 8px; }
+  .flow .row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+  .fbox {
+    background: var(--panel2); border: 1px solid var(--line2); border-radius: 11px;
+    padding: 10px 13px; font-size: 12.5px; line-height: 1.45; min-width: 130px; flex: 1;
+  }
+  .fbox b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .fbox small { color: var(--muted); }
+  .farrow { align-self: center; color: var(--accent); font-weight: 700; font-size: 15px; flex: none; }
+  .farrow.down { transform: rotate(90deg); }
+  .fbox.hl { border-color: #2dd4bf66; background: #2dd4bf0e; }
+  .fbox.volt { border-color: #f5b76b55; }
+  .fbox.volt b { color: var(--warn); }
+
+  table.wiring { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.wiring th, table.wiring td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  table.wiring th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  table.wiring td:first-child { font-family: ui-monospace, monospace; font-size: 12px; }
+  .foot { margin-top: 48px; color: #68737f; font-size: 12px; line-height: 1.7; border-top: 1px solid var(--line); padding-top: 18px; }
+  .foot a { color: var(--accent2); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <!-- ============ 3D ============ -->
+  <div class="viewer">
+    <canvas id="scene"></canvas>
+    <div class="viewer-ui">
+      <button class="chip on" id="tglArm">Рука</button>
+      <button class="chip on" id="tglCar">Машинка</button>
+      <button class="chip on" id="tglElec">Электроника</button>
+      <button class="chip" id="tglLabels">Подписи</button>
+      <button class="chip" id="tglSpin">Автовращение</button>
+      <button class="chip" id="resetView">Сброс вида</button>
+      <button class="chip" id="clearHl">Сброс подсветки</button>
+    </div>
+    <div class="hint" id="loadHint">Загрузка модели…</div>
+  </div>
+
+  <!-- ============ контент ============ -->
+  <div class="content">
+    <div class="hero">
+      <div class="badges"><span class="badge teal">3D-сборка</span><span class="badge">340×160 мм</span><span class="badge">6 осей + 2 колеса</span></div>
+      <h1>Робот-манипулятор на колёсах</h1>
+      <p>Рука на 6 сервах (2× MG996R + 4× SG90), машинка на двух моторах
+      JGB37-520 с энкодерами, мозги — Raspberry Pi Zero W + ESP32, зрение —
+      Kinect 360. Слева — модель в сборе: крути мышью, кликай по деталям
+      и шагам сборки.</p>
+    </div>
+
+    <section id="parts">
+      <div class="sec-title"><span class="num">01</span><h2>Что где стоит</h2></div>
+      <div class="panel">
+        <p>Кликай по карточке — камера подлетит к компоненту. Подписи на
+        модели — кнопка «Подписи».</p>
+        <div class="legend" id="legend"></div>
+      </div>
+    </section>
+
+    <section id="build">
+      <div class="sec-title"><span class="num">02</span><h2>Сборка по шагам</h2></div>
+      <div id="steps"></div>
+    </section>
+
+    <section id="how">
+      <div class="sec-title"><span class="num">03</span><h2>Как это работает</h2></div>
+      <div class="panel">
+        <p><b>Управление.</b> Телефон или ноутбук открывает веб-страницу на
+        Raspberry Pi. Pi держит интерфейс и позы, ESP32 — реальное время:
+        он крутит сервы через PCA9685 и колёса через драйверы. MPU-6500
+        измеряет наклон, энкодеры моторов — пройденный путь.</p>
+        <div class="flow">
+          <div class="row">
+            <div class="fbox"><b>Смартфон / ноутбук</b><small>браузер, ползунки</small></div>
+            <div class="farrow">⇄ WiFi</div>
+            <div class="fbox hl"><b>Raspberry Pi Zero W</b><small>FastAPI · веб-UI · позы</small></div>
+            <div class="farrow">→ UART</div>
+            <div class="fbox hl"><b>ESP32</b><small>прошивка, 50 Гц</small></div>
+          </div>
+          <div class="row">
+            <div class="fbox"><b>PCA9685</b><small>16 каналов ШИМ</small></div>
+            <div class="farrow">→</div>
+            <div class="fbox"><b>6 серв</b><small>2× MG996R + 4× SG90</small></div>
+            <div class="farrow">•</div>
+            <div class="fbox"><b>2× BTS7960</b><small>драйверы</small></div>
+            <div class="farrow">→</div>
+            <div class="fbox"><b>2× JGB37-520</b><small>моторы с энкодерами</small></div>
+            <div class="farrow">•</div>
+            <div class="fbox"><b>MPU-6500</b><small>гироскоп + акселерометр</small></div>
+          </div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <p><b>Питание.</b> Одна батарея 3S — три ветки: сервы получают свои
+        6 В через мощный DC-DC, логика — 5 В, Kinect — 12 В через boost.
+        Драйверы моторов питаются от батареи напрямую.</p>
+        <div class="flow">
+          <div class="row">
+            <div class="fbox volt"><b>3S LiPo 11.1 В</b><small>5000–8000 мА·ч</small></div>
+            <div class="farrow">→</div>
+            <div class="fbox volt"><b>Предохранитель 15 А</b></div>
+            <div class="farrow">→</div>
+            <div class="fbox volt"><b>Выключатель</b></div>
+          </div>
+          <div class="row">
+            <div class="fbox"><b>DC-DC 6 В / 20 А</b><small>+ 4700 мкФ</small></div>
+            <div class="farrow">→</div>
+            <div class="fbox"><b>Сервы</b><small>PCA9685 V+</small></div>
+            <div class="farrow">•</div>
+            <div class="fbox"><b>DC-DC 5 В / 5 А</b></div>
+            <div class="farrow">→</div>
+            <div class="fbox"><b>Pi + ESP32</b></div>
+            <div class="farrow">•</div>
+            <div class="fbox"><b>Boost 12 В / 2 А</b></div>
+            <div class="farrow">→</div>
+            <div class="fbox"><b>Kinect 360</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <p><b>ROS-стек.</b> Pi Zero W слабоват для полного ROS 2, поэтому
+        ESP32 становится micro-ROS узлом, Pi Zero — агентом-мостом, а тяжёлые
+        задачи (SLAM, навигация, Kinect) берёт на себя ноутбук с ROS 2 Humble.</p>
+        <div class="flow">
+          <div class="row">
+            <div class="fbox hl"><b>ESP32</b><small>micro-ROS: моторы, сервы, MPU</small></div>
+            <div class="farrow">⇄ UART</div>
+            <div class="fbox hl"><b>Pi Zero W</b><small>micro-ROS agent</small></div>
+            <div class="farrow">⇄ WiFi</div>
+            <div class="fbox hl"><b>ПК / ноутбук</b><small>ROS 2 Humble: SLAM, nav2, Kinect</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="wiring">
+      <div class="sec-title"><span class="num">04</span><h2>Соединения</h2></div>
+      <div class="panel">
+        <p>ESP32 ↔ PCA9685 (I2C), Pi ↔ ESP32 (UART, 115200). Земля у всего общая.</p>
+        <table class="wiring">
+          <tr><th>PCA9685</th><th>ESP32</th></tr>
+          <tr><td>VCC</td><td>3V3</td></tr>
+          <tr><td>GND</td><td>GND</td></tr>
+          <tr><td>SDA</td><td>GPIO 21</td></tr>
+          <tr><td>SCL</td><td>GPIO 22</td></tr>
+          <tr><td>V+</td><td>+6 В (шина серв)</td></tr>
+        </table>
+        <table class="wiring" style="margin-top:12px">
+          <tr><th>Raspberry Pi</th><th>ESP32</th></tr>
+          <tr><td>GPIO 14 (TXD)</td><td>GPIO 16 (RX)</td></tr>
+          <tr><td>GPIO 15 (RXD)</td><td>GPIO 17 (TX)</td></tr>
+          <tr><td>GND</td><td>GND</td></tr>
+        </table>
+        <p style="margin-top:12px">Каналы серв: 0 — база (MG996R), 1 — плечо
+        (MG996R), 2 — локоть, 3 — кисть, 4 — поворот кисти, 5 — схват (SG90).</p>
+      </div>
+    </section>
+
+    <section id="soft">
+      <div class="sec-title"><span class="num">05</span><h2>Программы</h2></div>
+      <div class="panel">
+        <div class="flow">
+          <div class="row">
+            <div class="fbox"><b>Прошивка ESP32</b><small>Arduino/PlatformIO: сервы по JSON, плавные движения, пределы, тележка</small></div>
+            <div class="fbox"><b>Сервер на Pi</b><small>FastAPI + WebSocket: ползунки, позы, журнал; режим симуляции без железа</small></div>
+            <div class="fbox"><b>3D-модели</b><small>OpenSCAD: 18 печатных деталей, сборки для FreeCAD</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="foot">
+      Проект: <a href="/">пульт управления рукой</a> · исходники в
+      <code>/home/lesad/project/LoL</code> · модели FreeCAD в
+      <code>3d_print/freecad</code>.
+    </div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/STLLoader.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // ------------------------------------------------------------ детали
+  const C = (r, g, b) => new THREE.Color(r, g, b);
+  const M = (file, name, color, group, anchor, step) =>
+    ({ file, name, color: C(...color), group, anchor: anchor ? new THREE.Vector3(...anchor) : null, step });
+
+  const PARTS = [
+    // рука (на деке)
+    M('car_show_arm_base', 'База руки', [0.74, 0.75, 0.80], 'arm', [312, 0, 40], 1),
+    M('car_show_arm_turntable', 'Диск базы', [0.68, 0.71, 0.78], 'arm', null, 1),
+    M('car_show_arm_shoulder', 'Рама плеча', [0.63, 0.67, 0.76], 'arm', [290, -4, 80], 2),
+    M('car_show_arm_upper', 'Балка плеча', [0.58, 0.63, 0.73], 'arm', [166, -20, 128], 3),
+    M('car_show_arm_forearm', 'Предплечье', [0.53, 0.59, 0.71], 'arm', null, 4),
+    M('car_show_arm_wrist', 'Кисть', [0.48, 0.55, 0.68], 'arm', [7, -52, 140], 4),
+    M('car_show_arm_gripper_base', 'База схвата', [0.43, 0.51, 0.65], 'arm', [-22, -52, 145], 5),
+    M('car_show_arm_gripper_crank', 'Кривошип', [0.82, 0.44, 0.32], 'arm', null, 5),
+    M('car_show_arm_gripper_jaw', 'Палец схвата', [0.87, 0.50, 0.38], 'arm', null, 5),
+    M('car_show_arm_gripper_link', 'Тяга', [0.30, 0.58, 0.85], 'arm', null, 5),
+    // сервы
+    M('car_show_servo_base', 'MG996R базы', [0.15, 0.16, 0.20], 'arm', null, 1),
+    M('car_show_servo_shoulder', 'MG996R плеча', [0.15, 0.16, 0.20], 'arm', null, 2),
+    M('car_show_servo_elbow', 'SG90 локтя', [0.20, 0.22, 0.26], 'arm', null, 3),
+    M('car_show_servo_pitch', 'SG90 кисти', [0.20, 0.22, 0.26], 'arm', null, 4),
+    M('car_show_servo_roll', 'SG90 поворота', [0.20, 0.22, 0.26], 'arm', null, 5),
+    M('car_show_servo_gripper', 'SG90 схвата', [0.20, 0.22, 0.26], 'arm', null, 5),
+    // машинка
+    M('car_show_deck_front', 'Дека передняя', [0.62, 0.66, 0.72], 'car', null, 6),
+    M('car_show_deck_rear', 'Дека задняя', [0.58, 0.62, 0.68], 'car', [300, 60, 8], 6),
+    M('car_show_mount_left', 'Кронштейн мотора', [0.75, 0.75, 0.78], 'car', null, 6),
+    M('car_show_mount_right', 'Кронштейн мотора', [0.75, 0.75, 0.78], 'car', null, 6),
+    M('car_show_wheel_left', 'Колесо левое', [0.24, 0.26, 0.29], 'car', [120, 107, 52], 6),
+    M('car_show_wheel_right', 'Колесо правое', [0.24, 0.26, 0.29], 'car', null, 6),
+    M('car_show_skid', 'Лыжа', [0.54, 0.58, 0.65], 'car', [25, 0, -4], 6),
+    M('car_show_kinect_front', 'Скоба Kinect', [0.44, 0.50, 0.60], 'car', null, 9),
+    M('car_show_kinect_rear', 'Скоба Kinect', [0.44, 0.50, 0.60], 'car', null, 9),
+    M('car_show_battery', 'Лоток батареи', [0.55, 0.47, 0.36], 'car', null, 8),
+    M('car_show_ctrl', 'Этажерка ESP+PCA', [0.34, 0.56, 0.44], 'car', null, 7),
+    // электроника
+    M('car_show_pi', 'Raspberry Pi Zero W', [0.16, 0.62, 0.30], 'elec', [250, -40, 16], 7),
+    M('car_show_esp32', 'ESP32', [0.10, 0.14, 0.20], 'elec', [230, 30, 16], 7),
+    M('car_show_pca9685', 'PCA9685', [0.85, 0.30, 0.26], 'elec', [230, 30, 30], 7),
+    M('car_show_kinect', 'Kinect 360', [0.20, 0.22, 0.28], 'elec', [131, 0, 48], 9),
+    M('car_show_battery_3s', 'Аккумулятор 3S', [0.90, 0.72, 0.20], 'elec', [150, 0, 42], 8),
+    M('car_show_dcdc', 'DC-DC 6 В / 20 А', [0.55, 0.58, 0.62], 'elec', [195, -60, 32], 7),
+    M('car_show_driver_l', 'Драйвер BTS7960', [0.30, 0.40, 0.62], 'elec', [175, 52, 34], 7),
+    M('car_show_driver_r', 'Драйвер BTS7960', [0.30, 0.40, 0.62], 'elec', null, 7),
+    M('car_show_motor_l', 'Мотор JGB37-520', [0.45, 0.48, 0.52], 'elec', [120, 74, 64], 6),
+    M('car_show_motor_r', 'Мотор JGB37-520', [0.45, 0.48, 0.52], 'elec', null, 6),
+    M('car_show_mpu', 'MPU-6500', [0.70, 0.30, 0.55], 'elec', [258, 22, 12], 7),
+  ];
+
+  // ------------------------------------------------------------ шаги
+  const STEPS = [
+    { n: 1, title: 'База руки', focus: [312, 0, 40],
+      text: 'В корпус базы задвинь MG996R (фланцами вниз), закрепи 4 саморезами M3×12 снизу. Сверху надень диск на печатную башенку и прикрути к рогу сервы 2–3 саморезами M3×8. Гайки M3 — в гнёзда крепления к деке.',
+      parts: 'База руки · Диск базы · MG996R базы' },
+    { n: 2, title: 'Плечо', focus: [290, -4, 80],
+      text: 'MG996R прикрути фланцами к внутренней стороне левой стенки рамы (4 самореза M3×12). Раму прикрути к диску 4 болтами M3×14 (гайки в гнёздах сверху).',
+      parts: 'Рама плеча · MG996R плеча' },
+    { n: 3, title: 'Балка плеча и локоть', focus: [166, -20, 128],
+      text: 'Рог плеча — на сплайн, центральный винт. Балку вставь в раму: левый торец к рогу (2 винта M2×12), справа — ось M4×35 с гайкой. В коробку балки опусти SG90 локтя, 4 самореза M2×8 сзади.',
+      parts: 'Балка плеча · SG90 локтя' },
+    { n: 4, title: 'Предплечье и кисть', focus: [7, -52, 140],
+      text: 'Рог локтя — на сплайн SG90, предплечье прикрути к нему 2 винтами M2×12. В торец предплечья вставь SG90 наклона (4 самореза M2×8). Плиту кисти — на рог (2 винта M2×30), в лоток — SG90 поворота.',
+      parts: 'Предплечье · Кисть · SG90 кисти · SG90 поворота' },
+    { n: 5, title: 'Схват', focus: [-22, -52, 145],
+      text: 'Базу схвата прикрути к рогу поворота (2 винта M2×14). SG90 схвата — в шахту снизу (4 самореза M2×8). Кривошип на рог (2 винта M2×8), палец — на болт M3×40, тяга — 2 болта M3×14.',
+      parts: 'База схвата · Кривошип · Палец · Тяга · SG90 поворота · SG90 схвата' },
+    { n: 6, title: 'Ходовая часть', focus: [120, 60, 40],
+      text: 'Деки стяни 3 болтами M3×14. Моторы — в кронштейны (6 болтов M3×8), кронштейны — на деку (4× M3). Колёса на лыску, прижимные саморезы M3×6. Лыжа — 4 самореза M3×14 сквозь деку.',
+      parts: 'Деки · Кронштейны · Колёса · Лыжа · Моторы' },
+    { n: 7, title: 'Электроника', focus: [230, 10, 30],
+      text: 'Этажерка: ESP32 снизу, PCA9685 на стойках. Рядом — Pi Zero на стойках M2.5, DC-DC 6 В/20 А, драйверы BTS7960 у моторов, MPU-6500 на скотче. Земля у всего общая.',
+      parts: 'Этажерка · Pi Zero W · ESP32 · PCA9685 · DC-DC · Драйверы · MPU-6500' },
+    { n: 8, title: 'Питание', focus: [150, 0, 40],
+      text: 'Аккумулятор 3S — в лоток, стянуть ремешками. От батареи: предохранитель 15 А → выключатель → три ветки (6 В/20 А для серв, 5 В/5 А для логики, boost 12 В для Kinect). Конденсатор 4700 мкФ — у клеммы PCA9685.',
+      parts: 'Лоток батареи · Аккумулятор 3S · DC-DC' },
+    { n: 9, title: 'Kinect', focus: [131, 0, 48],
+      text: 'Kinect положи на переднюю часть деки, зажми боковыми скобами (винты M4×30 с мягкими накладками) и ремешком. Питание 12 В — через boost и USB-инжектор.',
+      parts: 'Kinect 360 · Скобы Kinect' },
+    { n: 10, title: 'Рука на деку и пуск', focus: [200, 0, 90],
+      text: 'Базу руки прикрути к деке 4 болтами M3×16. Прошей ESP32, запусти сервер на Pi, открой пульт — и калибруй суставы по очереди, начиная с базы.',
+      parts: 'Всё в сборе' },
+  ];
+
+  // ------------------------------------------------------------ сцена
+  const canvas = document.getElementById('scene');
+  const hint = document.getElementById('loadHint');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+  const scene = new THREE.Scene();
+  scene.background = null;
+  const camera = new THREE.PerspectiveCamera(45, 1, 1, 4000);
+  camera.position.set(430, 400, 320);
+
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.set(150, 0, 55);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = Math.PI * 0.49;
+  controls.minDistance = 60;
+  controls.maxDistance = 1600;
+
+  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x1a2028, 0.95));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+  sun.position.set(500, 700, 400);
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight(0x8fb6ff, 0.35);
+  fill.position.set(-400, 200, -200);
+  scene.add(fill);
+
+  const grid = new THREE.GridHelper(500, 50, 0x2c3846, 0x1c2530);
+  grid.position.set(150, 0, 0);
+  scene.add(grid);
+
+  const loader = new THREE.STLLoader();
+  const meshes = {};
+  const byStep = {};
+  let loaded = 0;
+
+  const labelLayer = document.createElement('div');
+  labelLayer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:3;';
+  canvas.parentElement.appendChild(labelLayer);
+  const labels = [];
+  let showLabels = false;
+
+  PARTS.forEach((p) => {
+    loader.load('models/' + p.file + '.stl', (geo) => {
+      const mat = new THREE.MeshStandardMaterial({
+        color: p.color, roughness: 0.55, metalness: 0.15,
+        transparent: true, opacity: 1,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = p.file;
+      mesh.userData = p;
+      scene.add(mesh);
+      meshes[p.file] = mesh;
+      (byStep[p.step] = byStep[p.step] || []).push(mesh);
+      loaded += 1;
+      hint.textContent = 'Загрузка модели… ' + loaded + '/' + PARTS.length;
+      if (loaded === PARTS.length) {
+        hint.textContent = 'ЛКМ — вращать · колесо — зум · ПКМ — двигать';
+        window.__robotLoaded = true;
+      }
+      if (p.anchor) {
+        const el = document.createElement('div');
+        el.className = 'label3d';
+        el.textContent = p.name;
+        el.style.display = 'none';
+        labelLayer.appendChild(el);
+        labels.push({ el, pos: p.anchor });
+      }
+    }, undefined, () => { loaded += 1; });
+  });
+
+  // ------------------------------------------------------------ легенда
+  const legend = document.getElementById('legend');
+  PARTS.filter(p => p.anchor).forEach((p) => {
+    const item = document.createElement('span');
+    item.className = 'item';
+    const c = p.color.getStyle();
+    item.innerHTML = `<span class="swatch" style="background:${c}"></span>${p.name}`;
+    item.addEventListener('click', () => flyTo(p.anchor, 320));
+    legend.appendChild(item);
+  });
+
+  // ------------------------------------------------------------ шаги
+  const stepsBox = document.getElementById('steps');
+  STEPS.forEach((s) => {
+    const el = document.createElement('div');
+    el.className = 'step';
+    el.innerHTML = `
+      <div class="step-head">
+        <span class="n">${s.n}</span><h3>${s.title}</h3><span class="go">▸</span>
+      </div>
+      <div class="step-body">
+        <p>${s.text}</p>
+        <div class="parts">${s.parts.split('·').map(x => `<span class="part">${x.trim()}</span>`).join('')}</div>
+        <button class="hl-btn">Подсветить в 3D</button>
+      </div>`;
+    const head = el.querySelector('.step-head');
+    head.addEventListener('click', () => el.classList.toggle('active'));
+    el.querySelector('.hl-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      el.classList.add('active');
+      highlightStep(s);
+      flyTo(s.focus, 420);
+    });
+    stepsBox.appendChild(el);
+  });
+
+  function highlightStep(s) {
+    PARTS.forEach((p) => {
+      const m = meshes[p.file];
+      if (!m) return;
+      m.material.opacity = (p.step === s.n) ? 1 : 0.10;
+      m.material.needsUpdate = true;
+    });
+  }
+
+  // ------------------------------------------------------------ UI
+  const groups = { arm: 'tglArm', car: 'tglCar', elec: 'tglElec' };
+  Object.entries(groups).forEach(([g, id]) => {
+    document.getElementById(id).addEventListener('click', (e) => {
+      const on = e.currentTarget.classList.toggle('on');
+      PARTS.forEach((p) => {
+        if (p.group !== g) return;
+        const m = meshes[p.file];
+        if (m) m.visible = on;
+      });
+    });
+  });
+  document.getElementById('tglLabels').addEventListener('click', (e) => {
+    showLabels = e.currentTarget.classList.toggle('on');
+    labels.forEach(l => { l.el.style.display = showLabels ? 'block' : 'none'; });
+  });
+  document.getElementById('tglSpin').addEventListener('click', (e) => {
+    controls.autoRotate = e.currentTarget.classList.toggle('on');
+    controls.autoRotateSpeed = 0.8;
+  });
+  document.getElementById('resetView').addEventListener('click', () => {
+    resetHighlight();
+    flyTo(new THREE.Vector3(150, 0, 55), 260);
+    camera.position.set(430, 400, 320);
+  });
+  document.getElementById('clearHl').addEventListener('click', resetHighlight);
+  function resetHighlight() {
+    PARTS.forEach((p) => {
+      const m = meshes[p.file];
+      if (m) m.material.opacity = 1;
+    });
+  }
+
+  // ------------------------------------------------------------ полёт камеры
+  let fly = null;
+  function flyTo(target, dist) {
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    fly = {
+      t0: performance.now(), dur: 900,
+      fromT: controls.target.clone(),
+      toT: target.clone(),
+      fromP: camera.position.clone(),
+      toP: target.clone().addScaledVector(dir, dist),
+    };
+  }
+
+  // ------------------------------------------------------------ цикл
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const v = new THREE.Vector3();
+  function tick(now) {
+    if (fly) {
+      let k = (now - fly.t0) / fly.dur;
+      if (k >= 1) { k = 1; fly = null; }
+      k = k * k * (3 - 2 * k);
+      controls.target.lerpVectors(fly.fromT, fly.toT, k);
+      camera.position.lerpVectors(fly.fromP, fly.toP, k);
+    }
+    controls.update();
+    if (showLabels) {
+      labels.forEach((l) => {
+        v.copy(l.pos).project(camera);
+        if (v.z > 1) { l.el.style.display = 'none'; return; }
+        l.el.style.display = 'block';
+        l.el.style.left = ((v.x * 0.5 + 0.5) * canvas.clientWidth) + 'px';
+        l.el.style.top = ((-v.y * 0.5 + 0.5) * canvas.clientHeight) + 'px';
+      });
+    }
+    renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

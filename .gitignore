@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.venv*/
+.pio/
+poses.json.tmp
+*.FCStd1
+*.log
+# Сборочные STL для 3D-сайта — генерируются из show.scad
+3d_print/show/
