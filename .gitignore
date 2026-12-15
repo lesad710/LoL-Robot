@@ -8,3 +8,4 @@ poses.json.tmp
 *.log
 # Сборочные STL для 3D-сайта — генерируются из show.scad
 3d_print/show/
+*.FCBak
